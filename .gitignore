@@ -1,0 +1,44 @@
+# ROS 2 / colcon / CMake
+build/
+install/
+log/
+cmake-build-*/
+compile_commands.json
+
+# Local tools and credentials
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.pem
+*.key
+
+# Local sensor captures, vendor bundles and model artifacts
+/data/
+/bags/
+/recordings/
+/weights/
+/vendor/
+*.mcap
+*.bag
+*.db3
+*.pcd
+*.ply
+*.mp4
+*.avi
+*.onnx
+*.engine
+*.plan
+*.pt
+*.pth
+*.safetensors
+*.zip
+*.img
+*.tar.gz
