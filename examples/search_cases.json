@@ -1,0 +1,18 @@
+{
+  "map_id": "lab-demo",
+  "revision": 2,
+  "objects": [
+    {"id": "chair-1", "category": "椅子", "color": "黑色", "xyz_m": [1.0, 2.0, 0.45]},
+    {"id": "bag-1", "category": "背包", "color": "红色", "xyz_m": [1.4, 2.0, 0.25]},
+    {"id": "bag-2", "category": "背包", "color": "红色", "xyz_m": [3.0, 2.0, 0.25]},
+    {"id": "bag-3", "category": "背包", "color": "蓝色", "xyz_m": [1.0, 2.5, 0.25]}
+  ],
+  "cases": [
+    {"name":"near-chair","map_id":"lab-demo","revision":2,"query":{"category":"背包","color":"红色","near":"椅子","near_m":0.7},"status":"CANDIDATE","ids":["bag-1"]},
+    {"name":"two-red-bags","map_id":"lab-demo","revision":2,"query":{"category":"背包","color":"红色"},"status":"AMBIGUOUS","ids":["bag-1","bag-2"]},
+    {"name":"missing-reference","map_id":"lab-demo","revision":2,"query":{"category":"背包","color":"红色","near":"桌子","near_m":0.7},"status":"UNKNOWN","ids":[]},
+    {"name":"absent-target","map_id":"lab-demo","revision":2,"query":{"category":"雨伞"},"status":"UNKNOWN","ids":[]},
+    {"name":"old-revision","map_id":"lab-demo","revision":1,"query":{"category":"椅子"},"status":"STALE_MAP","ids":[]},
+    {"name":"other-map","map_id":"old-lab","revision":2,"query":{"category":"椅子"},"status":"STALE_MAP","ids":[]}
+  ]
+}

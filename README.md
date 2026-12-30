@@ -6,13 +6,25 @@
 
 项目目标是让一台室内移动机器人在陌生房间里完成这条指令。第一次任务从空地图出发。第二次任务复用空间记忆。第三次任务把背包移走，测试机器人能否发现旧记录失效并重新搜索。
 
-**当前阶段为 M0，硬件与依赖待核验。** 仓库已收录项目设计和验收方案。ROS 2 功能包、模型部署与实车结果将在后续里程碑提交。
+**当前阶段为 M0，硬件与依赖待核验。** 仓库包含总体方案、接口草案和可离线检查的合成测试样例。ROS 2 功能包、模型部署与实车结果将在后续里程碑提交。
+
+[总体方案](docs/PROJECT.md) · [里程碑](docs/ROADMAP.md) · [双人接口](docs/INTERFACES.md) · [评测协议](docs/EVALUATION.md) · [贡献指南](CONTRIBUTING.md) · [GitHub 进度](https://github.com/chzcc/EdgeVision-Rover/milestones)
 
 ## 开始协作
 
-1. 阅读[项目设计与接口草案](docs/PROJECT.md)，确认地图坐标、观测时间和实例编号的约定。
-2. 打开[M0 任务书](docs/tasks/M0.md)和 [GitHub Issues](https://github.com/chzcc/EdgeVision-Rover/issues)，按分工认领工作。
-3. 从[验收记录模板](docs/reviews/TEMPLATE.md)复制一份阶段记录，在 PR 中附上环境、复现步骤和失败样本编号。
+1. 阅读[项目设计](docs/PROJECT.md)和[双人接口](docs/INTERFACES.md)，确认地图坐标、观测时间和实例编号的约定。
+2. 按 [M0 任务书](docs/tasks/M0.md)并行做 [#1 相机和 Jetson](https://github.com/chzcc/EdgeVision-Rover/issues/1)、[#2 底盘和定位](https://github.com/chzcc/EdgeVision-Rover/issues/2)，再做 [#3 联合验收](https://github.com/chzcc/EdgeVision-Rover/issues/3)。
+3. 从[验收记录模板](docs/reviews/TEMPLATE.md)复制一份阶段记录，在 PR 中附上环境、复现步骤和失败样本编号。进入 M1 后按[数据采集协议](docs/tasks/M1.md)准备可重复输入。
+
+没有实车也可以先检查文档链接和合成样例。使用 Python 3.10+，无需 ROS 2 或模型。
+
+```bash
+git clone https://github.com/chzcc/EdgeVision-Rover.git
+cd EdgeVision-Rover
+python3 tools/check_project.py
+```
+
+Windows 可将最后一条命令改为 `py -3 tools/check_project.py`。检查仅覆盖仓库内部链接及合成数据约定，不会启动底盘。
 
 | 分工 | 负责模块 | 第一项交付 |
 |---|---|---|
@@ -44,11 +56,11 @@ flowchart TD
 
 | 里程碑 | 验收重点 |
 |---|---|
-| M0–M1 | 核对硬件与驱动，双方能回放同一份带时间戳和标定的传感器数据 |
-| M2–M4 | 建立推理基线，对比 CUDA 预处理，验证三维位置误差 |
-| M5–M7 | 自主探索，重建点云，跨视角合并重复观测并区分同类物品 |
-| M8–M10 | 支持中文指令找物、到站复核、物体移动后重新搜索 |
-| M11–M12 | 扩展多步任务，评估端侧资源、长稳和失败恢复 |
+| [M0–M1](https://github.com/chzcc/EdgeVision-Rover/milestone/1) | 核对硬件与驱动，双方能回放同一份带时间戳和标定的传感器数据 |
+| [M2–M4](https://github.com/chzcc/EdgeVision-Rover/milestone/2) | 建立推理基线，对比 CUDA 预处理，验证三维位置误差 |
+| [M5–M7](https://github.com/chzcc/EdgeVision-Rover/milestone/3) | 自主探索，重建点云，跨视角合并重复观测并区分同类物品 |
+| [M8–M10](https://github.com/chzcc/EdgeVision-Rover/milestone/4) | 支持中文指令找物、到站复核、物体移动后重新搜索 |
+| [M11–M12](https://github.com/chzcc/EdgeVision-Rover/milestone/5) | 扩展多步任务，评估端侧资源、长稳和失败恢复 |
 
 ## 版本库约定
 
