@@ -3,7 +3,7 @@
 import math
 from collections import Counter
 from dataclasses import dataclass, replace
-from statistics import fmean
+from statistics import fmean, median
 
 from rover_perception.geometry import transform_point
 
@@ -45,15 +45,24 @@ class FusionConfig:
     require_same_color: bool = True
     min_appearance_cosine: float | None = 0.6
     reassociate_pending_recheck: bool = True
+    outlier_distance_m: float | None = 0.25
 
     def __post_init__(self):
         if not math.isfinite(self.max_distance_m) or self.max_distance_m < 0:
             raise ValueError("expected nonnegative finite distance")
         if self.min_appearance_cosine is not None and not -1 <= self.min_appearance_cosine <= 1:
             raise ValueError("cosine threshold outside [-1, 1]")
+        limit = self.outlier_distance_m
+        if limit is not None and (type(limit) not in (int, float) or not 0 <= limit < math.inf):
+            raise ValueError("expected nonnegative finite outlier distance")
 
 
-def _centroid(history: list[DetectionObservation]) -> Point3D:
+def _centroid(history: list[DetectionObservation], limit: float | None) -> Point3D:
+    if limit is not None and len(history) >= 3:
+        center = tuple(median(axis) for axis in zip(*(o.map_xyz_m for o in history)))
+        inliers = [o for o in history if math.dist(o.map_xyz_m, center) <= limit]
+        if inliers:
+            history = inliers
     weight = math.fsum(o.confidence for o in history)
     return tuple(
         math.fsum(o.map_xyz_m[i] * o.confidence for o in history) / weight
@@ -65,8 +74,32 @@ class MultiViewInstanceFusion:
     def __init__(self, config: FusionConfig = FusionConfig()):
         self.config = config
         self.observations_by_instance: dict[str, list[DetectionObservation]] = {}
+        self.prototype_embeddings: dict[str, tuple[float, ...]] = {}
+        self._embedding_sums: dict[str, tuple[float, tuple[float, ...]]] = {}
         self._map_id = None
         self._next_id = 1
+
+    def _add_embedding(self, instance_id: str, embedding: tuple[float, ...] | None) -> None:
+        if embedding is None:
+            return
+        # Keep a shared scale so even large finite descriptors can be summed
+        # without overflow or changing their relative weights.
+        scale = max(map(abs, embedding))
+        previous = self._embedding_sums.get(instance_id)
+        if previous is None:
+            total = tuple(v / scale for v in embedding)
+        else:
+            old_scale, old_total = previous
+            scale = max(scale, old_scale)
+            factor = old_scale / scale
+            total = tuple(a * factor + b / scale for a, b in zip(old_total, embedding))
+        self._embedding_sums[instance_id] = scale, total
+        # Normalizing the sum is equivalent to normalizing the mean.
+        norm = math.hypot(*total)
+        if norm:
+            self.prototype_embeddings[instance_id] = tuple(v / norm for v in total)
+        else:
+            self.prototype_embeddings.pop(instance_id, None)
 
     def _matches(self, obj: ObjectInstance, obs: DetectionObservation) -> bool:
         cfg = self.config
@@ -79,19 +112,17 @@ class MultiViewInstanceFusion:
         if cfg.require_same_color and obj.color and obs.color and obj.color != obs.color:
             return False
 
-        # Keep the most recently supplied descriptor across views without one.
         incoming = obs.appearance_embedding
-        if incoming is None or cfg.min_appearance_cosine is None:
+        if incoming is None:
             return True
-        history = self.observations_by_instance.get(obj.instance_id, [])
-        previous = next((o.appearance_embedding for o in reversed(history)
-                         if o.appearance_embedding is not None), None)
-        if previous is None:
-            return True
-        if len(previous) != len(incoming):
+        previous = self._embedding_sums.get(obj.instance_id)
+        if previous is not None and len(previous[1]) != len(incoming):
             return False
-        a, b = math.hypot(*previous), math.hypot(*incoming)
-        cosine = math.fsum((x / a) * (y / b) for x, y in zip(previous, incoming))
+        prototype = self.prototype_embeddings.get(obj.instance_id)
+        if prototype is None or cfg.min_appearance_cosine is None:
+            return True
+        norm = math.hypot(*incoming)
+        cosine = math.fsum(x * (y / norm) for x, y in zip(prototype, incoming))
         return cosine >= cfg.min_appearance_cosine
 
     def ingest_observation(
@@ -101,6 +132,8 @@ class MultiViewInstanceFusion:
             raise ValueError("no map session")
         if self._map_id != store.map_id:
             self.observations_by_instance.clear()
+            self.prototype_embeddings.clear()
+            self._embedding_sums.clear()
             self._next_id = 1
             self._map_id = store.map_id
         frame = store.keyframes.get(obs.keyframe_id)
@@ -125,7 +158,8 @@ class MultiViewInstanceFusion:
 
         history = self.observations_by_instance.setdefault(instance_id, [])
         history.append(obs)
-        obj.xyz_m = _centroid(history)
+        self._add_embedding(instance_id, obs.appearance_embedding)
+        obj.xyz_m = _centroid(history, self.config.outlier_distance_m)
         if not obj.color:
             obj.color = obs.color
         if obj.last_observed_ns is None or obs.stamp_ns >= obj.last_observed_ns:
@@ -156,9 +190,10 @@ class MultiViewInstanceFusion:
                 corrected.append(replace(obs, map_xyz_m=point))
             updates[instance_id] = corrected
 
+        # Pose changes affect only geometry. The descriptors and their sums stay valid.
         for instance_id, history in updates.items():
             self.observations_by_instance[instance_id] = history
-            store.objects[instance_id].xyz_m = _centroid(history)
+            store.objects[instance_id].xyz_m = _centroid(history, self.config.outlier_distance_m)
         return len(updates)
 
 

@@ -8,8 +8,7 @@ from rover_memory.store import SemanticMapStore
 from rover_memory.types import Point3D
 
 from .geometry import (
-    CameraIntrinsics, check_rgb_depth_sync, pixel_to_camera_optical, raw_to_depth_m,
-    transform_point,
+    CameraIntrinsics, _transform_unit, check_rgb_depth_sync, normalize_quaternion, pose_to_matrix,
 )
 
 
@@ -18,6 +17,84 @@ class ColoredPoint3D:
     xyz_m: Point3D
     rgb: tuple[int, int, int]
     keyframe_id: str
+
+
+def _valid_samples(samples, intrinsics):
+    """Check RGB even for discarded depths, and pixels only for valid depths."""
+    width, height = intrinsics.width, intrinsics.height
+    scale = intrinsics.depth_scale_m_per_unit
+    min_depth, max_depth = intrinsics.min_depth_m, intrinsics.max_depth_m
+    for u, v, raw_depth, rgb in samples:
+        if not isinstance(rgb, (tuple, list)) or len(rgb) != 3:
+            raise ValueError("expected three integer RGB components in [0, 255]")
+        for channel in rgb:
+            if type(channel) is not int or not 0 <= channel <= 255:
+                raise ValueError("expected three integer RGB components in [0, 255]")
+        depth = raw_depth * scale
+        if not min_depth <= depth <= max_depth:
+            continue
+        if not (0 <= u < width and 0 <= v < height):
+            raise ValueError("pixel outside image")
+        yield u, v, depth, rgb
+
+
+def _near_voxel_face(x, y, z, size, point, translation):
+    # Cancellation can put a rotated coordinate on opposite sides of a face
+    # in the matrix and cross-product formulas. Bound roundoff in voxel units.
+    scale = max(map(abs, (*point, *translation)))
+    tolerance = 32 * math.ulp(scale) / size
+    return (abs(math.remainder(x / size, 1)) <= tolerance
+            or abs(math.remainder(y / size, 1)) <= tolerance
+            or abs(math.remainder(z / size, 1)) <= tolerance)
+
+
+def _accumulate_frame(voxels, corrections, samples, frame, size):
+    pose = frame.camera_to_map
+    (a, b, c), (d, e, f), (g, h, i), (tx, ty, tz) = pose_to_matrix(pose)
+    rotation = normalize_quaternion(pose.xyzw) if any(pose.xyzw[:3]) else None
+    floor = math.floor
+    for point, (red, green, blue) in samples:
+        px, py, pz = point
+        x = a*px + b*py + c*pz + tx
+        y = d*px + e*py + f*pz + ty
+        z = g*px + h*py + i*pz + tz
+        if rotation and _near_voxel_face(x, y, z, size, point, pose.xyz_m):
+            x, y, z = _transform_unit(point, rotation, pose.xyz_m)
+        index = (floor(x / size), floor(y / size), floor(z / size))
+        sums = voxels.get(index)
+        if sums is None:
+            voxels[index] = [1, x, y, z, red, green, blue, frame.keyframe_id]
+            continue
+        sums[0] += 1
+        if sums[0] <= 32:
+            sums[1] += x
+            sums[2] += y
+            sums[3] += z
+        else:
+            # Keep Kahan corrections only for dense voxels to bound accumulated drift.
+            errors = corrections.get(index)
+            if errors is None:
+                errors = corrections[index] = [0.0, 0.0, 0.0]
+            for axis, value in enumerate((x, y, z)):
+                previous = sums[axis + 1]
+                adjusted = value - errors[axis]
+                total = previous + adjusted
+                errors[axis] = (total - previous) - adjusted
+                sums[axis + 1] = total
+        sums[4] += red
+        sums[5] += green
+        sums[6] += blue
+
+
+def _voxel_point(sums):
+    count, x, y, z, red, green, blue, source = sums
+    if count > 1:
+        x, y, z = x / count, y / count, z / count
+        half = count // 2
+        red = (red + half) // count
+        green = (green + half) // count
+        blue = (blue + half) // count
+    return ColoredPoint3D((x, y, z), (red, green, blue), source)
 
 
 class KeyframePointCloudStore:
@@ -49,15 +126,12 @@ class KeyframePointCloudStore:
         if frame.calibration_id != intrinsics.calibration_id:
             raise ValueError("calibration mismatch")
 
-        points = []
-        for u, v, raw_depth, rgb in samples:
-            if (not isinstance(rgb, (tuple, list)) or len(rgb) != 3
-                    or any(type(channel) is not int or not 0 <= channel <= 255 for channel in rgb)):
-                raise ValueError("expected three integer RGB components in [0, 255]")
-            depth_m = raw_to_depth_m(raw_depth, intrinsics)
-            if depth_m is not None:
-                points.append((pixel_to_camera_optical(u, v, depth_m, intrinsics), tuple(rgb)))
-
+        fx, fy, cx, cy = intrinsics.fx, intrinsics.fy, intrinsics.cx, intrinsics.cy
+        inv_fx, inv_fy = 1.0 / fx, 1.0 / fy
+        points = [
+            (((u - cx) * depth * inv_fx, (v - cy) * depth * inv_fy, depth), tuple(rgb))
+            for u, v, depth, rgb in _valid_samples(samples, intrinsics)
+        ]
         if self._map_id != store.map_id:
             self.local_points_by_keyframe.clear()
             self._map_id = store.map_id
@@ -77,26 +151,17 @@ class KeyframePointCloudStore:
         if self._map_id != store.map_id and self.local_points_by_keyframe:
             raise ValueError("STALE_MAP")
 
-        voxels: dict[tuple[int, int, int], list[ColoredPoint3D]] = {}
+        # Accumulate count, XYZ sums, RGB sums and the first (smallest) source ID.
+        voxels = {}
+        corrections = {}
         for keyframe_id in sorted(self.local_points_by_keyframe):
             frame = store.keyframes.get(keyframe_id)
             if frame is None:
                 raise ValueError("missing keyframe for point cloud")
-            for xyz, rgb in self.local_points_by_keyframe[keyframe_id]:
-                x, y, z = transform_point(xyz, frame.camera_to_map)
-                index = (math.floor(x / voxel_size_m), math.floor(y / voxel_size_m),
-                         math.floor(z / voxel_size_m))
-                voxels.setdefault(index, []).append(ColoredPoint3D((x, y, z), rgb, keyframe_id))
+            samples = self.local_points_by_keyframe[keyframe_id]
+            _accumulate_frame(voxels, corrections, samples, frame, voxel_size_m)
 
-        cloud = []
-        for index in sorted(voxels):
-            points = voxels[index]
-            count = len(points)
-            xyz = tuple(math.fsum(point.xyz_m[axis] for point in points) / count for axis in range(3))
-            rgb = tuple(math.floor(sum(point.rgb[channel] for point in points) / count + 0.5)
-                        for channel in range(3))
-            cloud.append(ColoredPoint3D(xyz, rgb, points[0].keyframe_id))
-        return cloud
+        return [_voxel_point(voxels.pop(index)) for index in sorted(voxels)]
 
 
 def write_ascii_ply(points: list[ColoredPoint3D], out_path: Path) -> int:

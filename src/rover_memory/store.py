@@ -89,27 +89,52 @@ class SemanticMapStore:
         if include_pending_recheck:
             allowed.add(ObjectState.PENDING_RECHECK)
         visible = [obj for obj in self.objects.values() if obj.state in allowed]
+        reason = f"category={req.category}"
+        if req.color is not None:
+            reason += f", color={req.color}"
+        if req.near is not None:
+            ref_points = [(ref.instance_id, ref.xyz_m[0], ref.xyz_m[1])
+                          for ref in visible if ref.category == req.near]
+            if not ref_points:
+                return QueryResponse(QueryStatus.UNKNOWN)
+            ref_points.sort()
+            radius = req.near_m
+            near_m_sq = float(radius) * radius
+            # Near the boundary, squaring a rounded radius can change inclusion.
+            margin = 4 * math.ulp(near_m_sq)
+            lower = near_m_sq - margin if math.isfinite(near_m_sq) else 0
+            upper = near_m_sq + margin
+            reason += f", near={req.near} within {radius} m"
+
         matches = {}
         for obj in visible:
             if obj.category != req.category or (req.color is not None and obj.color != req.color):
                 continue
-            reasons = [f"category={obj.category}"]
-            if req.color is not None:
-                reasons.append(f"color={obj.color}")
             references = ()
             if req.near is not None:
-                references = tuple(sorted(
-                    ref.instance_id for ref in visible
-                    if ref.instance_id != obj.instance_id and ref.category == req.near
-                    and math.dist(obj.xyz_m[:2], ref.xyz_m[:2]) <= req.near_m
-                ))
-                if not references:
+                ox, oy, _ = obj.xyz_m
+                nearby = []
+                for ref_id, rx, ry in ref_points:
+                    if ref_id == obj.instance_id:
+                        continue
+                    dx = ox - rx
+                    if abs(dx) > radius:
+                        continue
+                    dy = oy - ry
+                    distance_sq = dx * dx + dy * dy
+                    if lower <= distance_sq <= upper:
+                        within = math.hypot(dx, dy) <= radius
+                    else:
+                        within = distance_sq <= near_m_sq
+                    if within:
+                        nearby.append(ref_id)
+                if not nearby:
                     continue
-                reasons.append(f"near={req.near} within {req.near_m} m")
+                references = tuple(nearby)
             stamp = obj.last_observed_ns
             if stamp is None:
                 stamp = obj.last_confirmed_ns
-            matches[obj.instance_id] = Candidate(obj.xyz_m, references, ", ".join(reasons), stamp)
+            matches[obj.instance_id] = Candidate(obj.xyz_m, references, reason, stamp)
 
         if not matches:
             return QueryResponse(QueryStatus.UNKNOWN)
