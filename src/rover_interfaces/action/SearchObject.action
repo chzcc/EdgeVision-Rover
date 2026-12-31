@@ -1,0 +1,15 @@
+string task_id
+string instruction
+float32 budget_s
+bool return_home
+---
+string search_status
+string return_status
+string confirmed_instance_id
+string evidence_id
+string detail
+---
+string task_id
+string stage
+string[] candidate_ids
+float32 elapsed_s

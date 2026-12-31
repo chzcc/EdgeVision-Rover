@@ -1,0 +1,42 @@
+{
+  "camera": {
+    "driver": "ascamera",
+    "depth_registered": false,
+    "topics": {
+      "rgb_image": "/ascamera_hp60c/camera_publisher/rgb0/image",
+      "rgb_camera_info": "/ascamera_hp60c/camera_publisher/rgb0/camera_info",
+      "depth_image": "/ascamera_hp60c/camera_publisher/depth0/image_raw",
+      "depth_camera_info": "/ascamera_hp60c/camera_publisher/depth0/camera_info",
+      "points": "/ascamera_hp60c/camera_publisher/depth0/points"
+    }
+  },
+  "detector": {
+    "upstream": "mgonzs13/yolo_ros",
+    "topics": {
+      "detections_2d": "/yolo/detections",
+      "detections_3d": "/yolo/detections_3d",
+      "tracking": "/yolo/tracking"
+    },
+    "class_map": {
+      "backpack": "背包",
+      "chair": "椅子",
+      "dining table": "桌子",
+      "suitcase": "箱子",
+      "umbrella": "雨伞"
+    }
+  },
+  "slam": {
+    "upstream": "introlab/rtabmap_ros",
+    "topics": {
+      "map_graph": "/rtabmap/mapGraph",
+      "cloud_map": "/rtabmap/cloud_map"
+    }
+  },
+  "clip": {
+    "upstream": "OFA-Sys/Chinese-CLIP",
+    "model_arch": "ViT-B-16",
+    "precision": "FP16",
+    "image_size": 224,
+    "max_text_len": 52
+  }
+}

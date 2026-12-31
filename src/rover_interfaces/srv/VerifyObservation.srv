@@ -1,0 +1,16 @@
+string task_id
+uint32 attempt
+string instance_id
+string map_id
+uint32 revision
+builtin_interfaces/Time settled_stamp
+---
+uint8 STATUS_CONFIRMED=0
+uint8 STATUS_REJECTED=1
+uint8 STATUS_INSUFFICIENT=2
+uint8 STATUS_STALE_MAP=3
+uint8 status
+# Only captures strictly later than settled_stamp qualify as evidence.
+builtin_interfaces/Time frame_stamp
+string evidence_id
+string reason
