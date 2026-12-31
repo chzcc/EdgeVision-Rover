@@ -24,11 +24,15 @@ class DetectionObservation:
     appearance_embedding: tuple[float, ...] | None = None
     evidence_id: str | None = None
     truth_id: str | None = None
+    uncertainty_m: float | None = None
 
     def __post_init__(self):
         check_stamp(self.stamp_ns)
         if isinstance(self.confidence, bool) or not 0 < self.confidence <= 1:
             raise ValueError("confidence must be finite and in (0, 1]")
+        u = self.uncertainty_m
+        if u is not None and (type(u) not in (int, float) or not 0 <= u < math.inf):
+            raise ValueError("uncertainty_m must be finite and nonnegative")
         for point in (self.camera_xyz_m, self.map_xyz_m):
             if len(point) != 3 or not all(map(math.isfinite, point)):
                 raise ValueError("expected a finite 3D point")
@@ -63,9 +67,20 @@ def _centroid(history: list[DetectionObservation], limit: float | None) -> Point
         inliers = [o for o in history if math.dist(o.map_xyz_m, center) <= limit]
         if inliers:
             history = inliers
-    weight = math.fsum(o.confidence for o in history)
+    weights = [
+        o.confidence if o.uncertainty_m is None else
+        o.confidence / (1.0 + o.uncertainty_m * o.uncertainty_m)
+        for o in history
+    ]
+    weight = math.fsum(weights)
+    if not weight:
+        # Scale out the smallest denominator if every squared uncertainty overflowed.
+        norms = [math.hypot(1.0, o.uncertainty_m) for o in history]
+        scale = min(norms)
+        weights = [o.confidence * (scale / n) ** 2 for o, n in zip(history, norms)]
+        weight = math.fsum(weights)
     return tuple(
-        math.fsum(o.map_xyz_m[i] * o.confidence for o in history) / weight
+        math.fsum(o.map_xyz_m[i] * w for o, w in zip(history, weights)) / weight
         for i in range(3)
     )
 
@@ -128,6 +143,12 @@ class MultiViewInstanceFusion:
     def ingest_observation(
         self, store: SemanticMapStore, obs: DetectionObservation
     ) -> tuple[str, bool]:
+        return self.ingest_frame_observations(store, [obs])[0]
+
+    def ingest_frame_observations(
+        self, store: SemanticMapStore, observations: list[DetectionObservation]
+    ) -> list[tuple[str, bool]]:
+        """Assign a single capture against the pre-frame map, then write in input order."""
         if store.map_id is None:
             raise ValueError("no map session")
         if self._map_id != store.map_id:
@@ -136,25 +157,49 @@ class MultiViewInstanceFusion:
             self._embedding_sums.clear()
             self._next_id = 1
             self._map_id = store.map_id
-        frame = store.keyframes.get(obs.keyframe_id)
-        if frame is not None and frame.stamp_ns != obs.stamp_ns:
+        if not observations:
+            return []
+        first = observations[0]
+        if any(o.keyframe_id != first.keyframe_id or o.stamp_ns != first.stamp_ns
+               for o in observations):
+            raise ValueError("expected one keyframe and capture stamp")
+        frame = store.keyframes.get(first.keyframe_id)
+        if frame is not None and frame.stamp_ns != first.stamp_ns:
             raise ValueError("missing pose at capture time")
 
-        candidates = []
-        for obj in store.objects.values():
-            distance = math.dist(obj.xyz_m, obs.map_xyz_m)
-            if distance <= self.config.max_distance_m and self._matches(obj, obs):
-                candidates.append((distance, obj.instance_id))
-        if candidates:
-            _, instance_id = min(candidates)
-            obj = store.objects[instance_id]
-        else:
+        edges = []
+        for index, obs in enumerate(observations):
+            for obj in store.objects.values():
+                distance = math.dist(obj.xyz_m, obs.map_xyz_m)
+                if distance <= self.config.max_distance_m and self._matches(obj, obs):
+                    edges.append((distance, index, obj.instance_id))
+
+        if len(observations) == 1:
+            # Preserve the linear nearest-neighbor search for individual observations.
+            return [self._record(store, first, min(edges)[2] if edges else None)]
+
+        assignments = {}
+        used_instances = set()
+        edges.sort()
+        for _, index, instance_id in edges:
+            if index not in assignments and instance_id not in used_instances:
+                assignments[index] = instance_id
+                used_instances.add(instance_id)
+        return [self._record(store, obs, assignments.get(i)) for i, obs in enumerate(observations)]
+
+    def _record(
+        self, store: SemanticMapStore, obs: DetectionObservation, instance_id: str | None
+    ) -> tuple[str, bool]:
+        created = instance_id is None
+        if instance_id is None:
             while f"inst-{self._next_id:03d}" in store.objects:
                 self._next_id += 1
             instance_id = f"inst-{self._next_id:03d}"
             self._next_id += 1
             obj = ObjectInstance(instance_id, obs.category, obs.color, obs.map_xyz_m)
             store.upsert_object(obj)
+        else:
+            obj = store.objects[instance_id]
 
         history = self.observations_by_instance.setdefault(instance_id, [])
         history.append(obs)
@@ -171,7 +216,7 @@ class MultiViewInstanceFusion:
         if obj.state == ObjectState.PENDING_RECHECK:
             obj.state = ObjectState.ACTIVE
             obj.failed_verify_count = 0
-        return instance_id, not candidates
+        return instance_id, created
 
     def reproject_instances(self, store: SemanticMapStore) -> int:
         """Apply the latest pose per capture after all corrections in a revision."""
