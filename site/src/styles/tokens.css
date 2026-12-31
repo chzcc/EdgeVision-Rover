@@ -1,0 +1,48 @@
+:root {
+  --display: "Bahnschrift", "Segoe UI", "Inter", "Helvetica Neue", system-ui, sans-serif;
+  --italic: "Georgia", "Cambria", "Times New Roman", serif;
+  --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+  --body: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --surface: #12151b;
+  --surface2: #161a22;
+  --line: rgba(255,255,255,.08);
+  --line2: rgba(255,255,255,.14);
+  --accent: #f58249;
+  --hover: #f97316;
+  --tint: rgba(245,130,73,.12);
+  --ink: #f4f5f7;
+  --sub: #9ca3af;
+  --muted: #6b7280;
+  --hot: var(--accent);
+  --floor: #282f38;
+  --side: #1b2028;
+  --wall: #3a424d;
+  --rule: #7c8694;
+  --leg: #b29576;
+  --dial: #ffffff38;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f4f0;
+  --surface: #fff;
+  --surface2: #eceae4;
+  --line: rgba(17,24,39,.10);
+  --line2: rgba(17,24,39,.19);
+  --accent: #e56a2c;
+  --hover: #f47a39;
+  --tint: rgba(229,106,44,.11);
+  --ink: #111318;
+  --sub: #4b5563;
+  --muted: #676d76;
+  --hot: #b64a18;
+  --floor: #f0eee7;
+  --side: #d4d3ce;
+  --wall: #e3e1db;
+  --rule: #a29e94;
+  --leg: #795839;
+  --dial: #171a2142;
+}

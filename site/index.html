@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EdgeVision Rover · 中文找物与自主导航</title>
+  <meta name="description" content="跟随 EdgeVision Rover 认识小车的眼、脑与脚，了解它如何记住房间、理解中文、找到物品。M0 离线概念展示。">
+  <link rel="icon" href="data:,">
+  <script>
+    try {
+      if (localStorage.getItem('rover-theme') === 'light') document.documentElement.dataset.theme = 'light'
+    } catch {}
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#overview" aria-label="EdgeVision Rover 全景">
+        <svg viewBox="0 0 36 40" aria-hidden="true">
+          <path fill="currentColor" fill-rule="evenodd" d="M18 0 35 10V30L18 40 1 30V10ZM18 5 6 12V26l6-10 11-8ZM31 13l-5-3-12 7 9 1 8 10ZM18 35l10-6-7-8H11l-4 7Z"/>
+        </svg><span><b>EdgeVision</b> Rover</span>
+      </a>
+      <nav aria-label="页面导航">
+        <a href="#overview" aria-current="location">全景</a>
+        <a href="#modules">核心模块</a>
+        <a href="#scenarios">任务场景</a>
+        <a href="#roles">协作分工</a>
+      </nav>
+      <div class="utilities">
+        <span class="badge">M0 概念展示</span>
+        <button id="theme"></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="overview" class="wrap">
+      <div class="hero">
+        <div class="intro">
+          <div class="eyebrow">ROSMASTER M1 · ORIN NANO <i></i> SEMANTIC NAVIGATION</div>
+          <h1>EdgeVision<br><em>Rover</em></h1>
+          <h2>让小车看懂房间，听懂中文，找到你要的东西。</h2>
+          <p>从陌生房间开始探索，把见过的物品和位置记在空间里。收到一句中文指令后，主动寻找、停稳拍新照片确认，再安全回到起点。</p>
+          <div class="actions">
+            <a class="btn primary" href="#modules">浏览核心功能 <span data-icon="arrow"></span></a>
+            <a class="btn" href="#scenarios"><span data-icon="play"></span>看三回合场景</a>
+          </div>
+        </div>
+        <div id="hardware" aria-label="概念三维模型（实车待核验）" role="group">
+          <div class="viewport">
+            <div id="dial" aria-hidden="true"></div>
+            <div id="model" tabindex="0" role="group" aria-label="小车概念模型，可拖动或用方向键旋转"></div>
+            <div id="labels"><svg aria-hidden="true"></svg></div>
+            <div id="tools" role="group" aria-label="模型工具"></div>
+            <aside id="part-note" aria-live="polite" hidden></aside>
+          </div>
+          <div class="controls">
+            <span class="hint"><span data-icon="drag"></span>拖动旋转 · 点击部件查看作用 · 方向键微调</span>
+            <div id="views" role="group" aria-label="视角预设"></div>
+          </div>
+          <div id="parts" role="group" aria-label="硬件部件"></div>
+        </div>
+      </div>
+      <div class="index">
+        <a href="#hardware"><b>01</b><span>硬件载体<small>看清小车的眼、脑与脚</small></span></a>
+        <a href="#modules"><b>02</b><span>核心模块<small>五大能力如何协作找物</small></span></a>
+        <a href="#scenarios"><b>03</b><span>任务场景<small>三回合故事一眼看懂</small></span></a>
+        <a href="#roles"><b>04</b><span>协作分工<small>感知记忆与导航执行配合</small></span></a>
+      </div>
+      <div class="summary">
+        <span>ROSMASTER M1 / Nuwa-HP60C / T-mini Plus / Jetson Orin Nano 8GB · M0 离线开发阶段 · 概念三维模型（实车待核验）</span>
+        <a href="#modules">浏览五大核心模块 ↗</a>
+      </div>
+    </section>
+
+    <section id="modules" class="chapter">
+      <div class="wrap">
+        <div class="eyebrow">02 <i></i> Core modules</div>
+        <h2>核心模块</h2>
+        <div class="module-grid">
+          <div id="module-list" role="group" aria-label="选择核心模块"></div>
+          <div class="panel">
+            <div class="drawing" id="module-art"></div>
+            <div class="explanation" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="scenarios" class="chapter">
+      <div class="wrap">
+        <div class="eyebrow">03 <i></i> Mission scenarios</div>
+        <div class="section-heading">
+          <h2>任务场景</h2>
+          <span>场景作用示意 · M0 阶段（非实车结果）</span>
+        </div>
+        <blockquote>「找到椅子旁边的红色背包，靠近拍照，然后回到起点。」</blockquote>
+        <div class="round-grid panel">
+          <div class="drawing" id="round-art"></div>
+          <div class="story">
+            <div id="rounds" role="group" aria-label="选择回合"></div>
+            <p id="synopsis"></p>
+            <ol id="steps"></ol>
+            <p id="subtitle" aria-live="polite"></p>
+            <button class="btn primary" id="play"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="roles" class="chapter">
+      <div class="wrap">
+        <div class="eyebrow">04 <i></i> Collaboration</div>
+        <h2>协作分工</h2>
+        <div class="role-grid">
+          <article><h3><b>A 侧</b> · 视觉感知与空间记忆</h3>
+            <p>让小车“看得清、记得住、听得懂”。把画面变成带位置的物体记忆，理解中文找物描述，并在停稳后拍新画面核对。</p>
+          </article>
+          <article><h3><b>B 侧</b> · 定位探索与导航执行</h3>
+            <p>让小车“走得稳、找得全、停得住”。掌握自身位置和可走路线，主动探索未知区域，统一负责行驶、停稳与安全返航。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><strong>EdgeVision Rover</strong><span>M0 · 离线开发阶段，硬件与实车指标待核验</span></footer>
+</body>
+</html>
